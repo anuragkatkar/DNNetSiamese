@@ -306,7 +306,7 @@ def train(
             val_metrics_log["epoch"] = epoch
 
             rank1 = val_metrics.get("rank_1", 0.0)
-            vr_far = val_metrics.get("EER%", 0)
+            vr_far = val_metrics.get("vr_far_0.0001", 0)
             loss = train_metrics["train/loss_total"]
 
             log.info(
