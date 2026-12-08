@@ -323,6 +323,7 @@ def train(fold: int = 0, resume_ckpt: Optional[str] = None):
     ckpt_dir = os.path.join(V2_CHECKPOINT_DIR, f"fold_{fold}")
 
     for epoch in range(start_epoch, config.NUM_EPOCHS):
+        epoch += 1
         t0 = time.time()
 
         # ── Phase 2: unfreeze backbone ────────────────────────────────────

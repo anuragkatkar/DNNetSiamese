@@ -294,7 +294,7 @@ def train(
 
         # Validate (every 5 epochs to save time)
         val_metrics = {}
-        if (epoch) % 5 == 0 or epoch == config.NUM_EPOCHS:
+        if (epoch) % 1 == 0 or epoch == config.NUM_EPOCHS:
             val_metrics = evaluate(
                 model, val_loader, device,
                 rank_k        = config.RANK_K,
@@ -310,7 +310,7 @@ def train(
             log.info(
                 f"Epoch {epoch:03d}/{config.NUM_EPOCHS}  "
                 f"[{time.time()-t0:.1f}s]  "
-                f"rank-1={rank1:.3f}%  "
+                # f"rank-1={rank1:.3f}%  "
                 + "  ".join(f"{k}={v:.3f}" for k, v in val_metrics.items() if k != "rank_1")
             )
 

@@ -233,14 +233,65 @@ def compute_silhouette_score(
     results = {'Silhouette score': sil}
     return results
 
+def compute_eer(
+        embeddings: np.ndarray, 
+        labels:     np.ndarray,
+    ) -> Dict[str, float]:
+    # ── Build all genuine and impostor pair cosine distances ──────────
+    # Embeddings are L2-normalised so cosine_similarity = embeddings @ embeddings.T
+    sim_matrix  = embeddings @ embeddings.T          # (N, N) cosine similarity
+    dist_matrix = 1.0 - sim_matrix                   # cosine distance, range [0, 2]
+    np.fill_diagonal(dist_matrix, np.inf)
+
+    genuine_dists  = []
+    impostor_dists = []
+
+    N = len(labels)
+    for i in range(N):
+        for j in range(i + 1, N):
+            d = dist_matrix[i, j]
+            if labels[i] == labels[j]:
+                genuine_dists.append(d)
+            else:
+                impostor_dists.append(d)
+
+    genuine_dists  = np.array(genuine_dists)
+    impostor_dists = np.array(impostor_dists)
+
+    # ── Sweep thresholds ──────────────────────────────────────────────
+    all_dists  = np.concatenate([genuine_dists, impostor_dists])
+    thresholds = np.linspace(all_dists.min(), all_dists.max(), 500)
+
+    far_values, frr_values = [], []
+    for thresh in thresholds:
+        FA  = np.sum(impostor_dists < thresh)
+        TN  = np.sum(impostor_dists >= thresh)
+        FAR = FA / (FA + TN) if (FA + TN) > 0 else 0.0
+        FN  = np.sum(genuine_dists >= thresh)
+        TP  = np.sum(genuine_dists < thresh)
+        FRR = FN / (FN + TP) if (FN + TP) > 0 else 0.0
+        far_values.append(FAR)
+        frr_values.append(FRR)
+
+    far_values = np.array(far_values)
+    frr_values = np.array(frr_values)
+
+    # ── EER ───────────────────────────────────────────────────────────
+    eer_idx    = np.argmin(np.abs(far_values - frr_values))
+    eer_thresh = thresholds[eer_idx]
+    eer_value  = (far_values[eer_idx] + frr_values[eer_idx]) / 2.0
+
+    results = {'EER Value': eer_value, 'EER Threshold': eer_thresh}
+    return results
+
 # ── Master evaluate function ──────────────────────────────────────────────────
 
 def evaluate(
     model,
     val_loader:    DataLoader,
     device:        torch.device,
-    rank_k:        List[int]   = (1, 5),
-    far_thresholds: List[float] = (0.001, 0.0001),
+    rank_k:        List[int]   = (1,),
+    far_thresholds: List[float] = (0.0001,),
 ) -> Dict[str, float]:
     """
     Full evaluation pipeline.
@@ -253,5 +304,6 @@ def evaluate(
     metrics.update(compute_rank_k(embeddings, labels, k_list=rank_k))
     metrics.update(compute_vr_at_far(embeddings, labels, far_thresholds=far_thresholds))
     metrics.update(compute_silhouette_score(embeddings, labels))
+    metrics.update(compute_eer(embeddings, labels))
 
     return metrics

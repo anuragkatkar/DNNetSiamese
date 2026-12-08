@@ -7,5 +7,6 @@ wandb
 *split*
 dog-verify-*
 cattle-verify-*
+cat-verify-*
 simulation*
 *test*

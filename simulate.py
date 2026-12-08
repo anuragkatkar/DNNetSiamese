@@ -12,6 +12,8 @@ if config.MODEL == 'alpha':
     from models.alpha import build_model
 elif config.MODEL == 'beta':
     from models.beta import build_model
+elif config.MODEL == 'res18':
+    from models.dnnet import build_model
 else:
     raise ImportError
 
@@ -227,7 +229,7 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint", required=True)
     parser.add_argument("--flatten_dir", required=True)
     parser.add_argument("--output_dir", default="./simulation")
-    parser.add_argument("--threshold", type=float, required=True, default=0.4)
+    parser.add_argument("--threshold", type=float, default=0.4)
 
     args = parser.parse_args()
     simulate(args.threshold, args.flatten_dir, args.output_dir)

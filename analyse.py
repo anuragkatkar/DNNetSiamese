@@ -19,6 +19,7 @@ python analyse.py embed \
 
 import sys
 import os
+os.environ["LOKY_MAX_CPU_COUNT"] = "4" 
 import argparse
 import logging
 from pathlib import Path
@@ -128,7 +129,7 @@ def plot_similarity_matrix_all(embeddings, labels, label_to_name, matrix_save_pa
         for j in range(i):
             if labels[j] == labels[i]:
                 same_similarities.append(float(sim_matrix[j][i]))
-                same_similarities_data.append((float(sim_matrix[j][i]), all_paths[i], all_paths[j])) if all_paths else None
+                same_similarities_data.append((float(sim_matrix[j][i]), all_paths[i].split('\\')[-1], all_paths[j].split('\\')[-1])) if all_paths else None
     same_distance = np.array([1]) - np.array(same_similarities)
 
     different_similarities = []
@@ -165,7 +166,7 @@ def plot_similarity_matrix_all(embeddings, labels, label_to_name, matrix_save_pa
     text_x_position = 0.40
     ax.axvline(x=text_x_position, color='red', linestyle=':', linewidth=1.5, label='Threshold')
     ax.text(x=text_x_position + 0.01, y=text_y_position, s='Threshold', color='red', rotation=90, va='center')
-    ax.text(x=text_x_position - 0.01, y=text_y_position, s='0.40', color='red', rotation=90, va='center', ha='center')
+    ax.text(x=text_x_position - 0.01, y=text_y_position, s=f'{text_x_position}', color='red', rotation=90, va='center', ha='center')
 
     lines_s, labels_s = ax.get_legend_handles_labels()
     lines_d, labels_d = ax2.get_legend_handles_labels()
@@ -427,7 +428,7 @@ def save_tsv_projector(
     meta_path = os.path.join(out_dir, "metadata_projector.tsv")
 
     # Embedding vectors — no header, values tab-separated, no quoting
-    np.savetxt(emb_path, embeddings, delimiter="\t", fmt="%.17f")
+    np.savetxt(emb_path, embeddings, delimiter="\,", fmt="%.17f")
 
     # Metadata — first row is column headers (triggers multi-column mode in
     # TensorBoard Projector), then one data row per embedding.
