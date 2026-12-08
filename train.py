@@ -245,6 +245,7 @@ def train(
     # ── Resume ────────────────────────────────────────────────────────────
     start_epoch = 0
     best_rank1  = 0.0
+    best_vr_far = 0.0
     best_loss = 9999999999
     patience = max(0, int(getattr(config, "PATIENCE", 0)))
     no_improve_validations = 0
@@ -305,6 +306,7 @@ def train(
             val_metrics_log["epoch"] = epoch
 
             rank1 = val_metrics.get("rank_1", 0.0)
+            vr_far = val_metrics.get("EER%", 0)
             loss = train_metrics["train/loss_total"]
 
             log.info(
@@ -319,10 +321,14 @@ def train(
 
             # ── Checkpoint ────────────────────────────────────────────────
             is_best_rank = rank1 > best_rank1
+            is_best_vr_far = vr_far > best_vr_far
             is_best_loss = loss < best_loss
 
-            if is_best_rank:
-                best_rank1 = rank1
+            # if is_best_rank:
+            #     best_rank1 = rank1
+            #     no_improve_validations = 0
+            if is_best_vr_far:
+                best_vr_far = vr_far
                 no_improve_validations = 0
             else:
                 no_improve_validations += 1
@@ -342,7 +348,7 @@ def train(
                 scheduler_adam = sched_adam,
                 scheduler_sgd  = sched_sgd,
                 metrics        = {**train_metrics, **val_metrics_log},
-                is_best        = is_best_rank,
+                is_best        = is_best_vr_far,
                 filename       = f"epoch_{epoch:04d}.pth",
             )
 

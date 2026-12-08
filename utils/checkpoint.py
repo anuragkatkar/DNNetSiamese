@@ -43,8 +43,8 @@ def save_checkpoint(
     if is_best:
         best_path = os.path.join(checkpoint_dir, "best_model.pth")
         torch.save(state, best_path)
-        rank1_val = metrics.get("val/rank_1", metrics.get("rank_1", 0))
-        print(f"  ✓ New best model saved → {best_path}  (rank_1={rank1_val:.3f}%)")
+        vr_far = metrics.get("vr_far_0.0001", 0)
+        print(f"  ✓ New best model saved → {best_path}  (vr_far={vr_far:.3f}%)")
 
     return path
 

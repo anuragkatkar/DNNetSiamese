@@ -65,8 +65,8 @@ PROJECT_NAME    = "DNNet-Dog-NosePrint"
 USE_WANDB       = True                 # set False to disable W&B logging
 
 # ── Evaluation ────────────────────────────────────────────────────────────────
-RANK_K          = [1, 5]               # Rank-1 and Rank-5 accuracy
-FAR_THRESHOLDS  = [0.001, 0.0001]      # VR@FAR=0.1% and VR@FAR=0.01%
+RANK_K          = [1,]               # Rank-1 and Rank-5 accuracy
+FAR_THRESHOLDS  = [0.0001]      # VR@FAR=0.1% and VR@FAR=0.01%
 
 os.makedirs(CHECKPOINT_DIR, exist_ok=True)
 os.makedirs(LOG_DIR, exist_ok=True)

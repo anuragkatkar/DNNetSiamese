@@ -281,7 +281,7 @@ def compute_eer(
     eer_thresh = thresholds[eer_idx]
     eer_value  = (far_values[eer_idx] + frr_values[eer_idx]) / 2.0
 
-    results = {'EER Value': eer_value, 'EER Threshold': eer_thresh}
+    results = {'EER%': eer_value*100, 'EER Threshold': eer_thresh}
     return results
 
 # ── Master evaluate function ──────────────────────────────────────────────────
