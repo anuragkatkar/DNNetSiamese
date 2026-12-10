@@ -428,7 +428,7 @@ def save_tsv_projector(
     meta_path = os.path.join(out_dir, "metadata_projector.tsv")
 
     # Embedding vectors — no header, values tab-separated, no quoting
-    np.savetxt(emb_path, embeddings, delimiter="\,", fmt="%.17f")
+    np.savetxt(emb_path, embeddings, delimiter=",", fmt="%.17f")
 
     # Metadata — first row is column headers (triggers multi-column mode in
     # TensorBoard Projector), then one data row per embedding.
