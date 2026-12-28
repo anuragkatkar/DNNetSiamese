@@ -245,6 +245,7 @@ def train(
     # ── Resume ────────────────────────────────────────────────────────────
     start_epoch = 0
     best_rank1  = 0.0
+    best_vr_far = 0.0
     best_loss = 9999999999
     patience = max(0, int(getattr(config, "PATIENCE", 0)))
     no_improve_validations = 0
@@ -255,7 +256,7 @@ def train(
         ckpt = load_checkpoint(
             resume_ckpt, model, opt_adam, opt_sgd, sched_adam, sched_sgd, device
         )
-        start_epoch = ckpt["epoch"] + 1
+        start_epoch = ckpt["epoch"]
         best_rank1  = ckpt["metrics"].get("val/rank_1", 0.0)
         log.info(f"Resuming from epoch {start_epoch}  (best rank-1: {best_rank1:.3f}%)")
 
@@ -294,7 +295,7 @@ def train(
 
         # Validate (every 5 epochs to save time)
         val_metrics = {}
-        if (epoch) % 5 == 0 or epoch == config.NUM_EPOCHS:
+        if (epoch) % 1 == 0 or epoch == config.NUM_EPOCHS:
             val_metrics = evaluate(
                 model, val_loader, device,
                 rank_k        = config.RANK_K,
@@ -305,12 +306,13 @@ def train(
             val_metrics_log["epoch"] = epoch
 
             rank1 = val_metrics.get("rank_1", 0.0)
+            vr_far = val_metrics.get("vr_far_0.0001", 0)
             loss = train_metrics["train/loss_total"]
 
             log.info(
                 f"Epoch {epoch:03d}/{config.NUM_EPOCHS}  "
                 f"[{time.time()-t0:.1f}s]  "
-                f"rank-1={rank1:.3f}%  "
+                # f"rank-1={rank1:.3f}%  "
                 + "  ".join(f"{k}={v:.3f}" for k, v in val_metrics.items() if k != "rank_1")
             )
 
@@ -319,10 +321,14 @@ def train(
 
             # ── Checkpoint ────────────────────────────────────────────────
             is_best_rank = rank1 > best_rank1
+            is_best_vr_far = vr_far > best_vr_far
             is_best_loss = loss < best_loss
 
-            if is_best_rank:
-                best_rank1 = rank1
+            # if is_best_rank:
+            #     best_rank1 = rank1
+            #     no_improve_validations = 0
+            if is_best_vr_far:
+                best_vr_far = vr_far
                 no_improve_validations = 0
             else:
                 no_improve_validations += 1
@@ -342,7 +348,7 @@ def train(
                 scheduler_adam = sched_adam,
                 scheduler_sgd  = sched_sgd,
                 metrics        = {**train_metrics, **val_metrics_log},
-                is_best        = is_best_rank,
+                is_best        = is_best_vr_far,
                 filename       = f"epoch_{epoch:04d}.pth",
             )
 
