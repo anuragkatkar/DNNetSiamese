@@ -59,6 +59,9 @@ CONTRASTIVE_MARGIN = 1.0               # paper: m=2 for contrastive loss
 COSINE_MARGIN = 1.5
 ARCFACE_SCALE      = 30.0             # paper: s=30
 ARCFACE_MARGIN     = 0.5              # paper: m=0.5
+LAMBDA_UNIFORM = 1.0
+LAMBDA_CONV = 1.0
+UNIFORMITY_T = 2.0
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 PROJECT_NAME    = "DNNet-Dog-NosePrint"

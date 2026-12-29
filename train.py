@@ -196,6 +196,9 @@ def train(
         use_con            = config.USE_CONTRASTIVE,
         use_cosine         = config.USE_COSINE,
         use_arcface        = config.USE_ARCFACE,
+        lambda_uniform     = config.LAMBDA_UNIFORM,
+        lambda_cov         = config.LAMBDA_CONV,
+        uniformity_t       = config.UNIFORMITY_T,
     )
 
     # ── Optimisers (paper: Adam for feature branch, SGD for ArcFace head) ─
