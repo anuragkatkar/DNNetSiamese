@@ -8,6 +8,10 @@ Provides:
   - compute_roc          : ROC curve (FAR, TAR arrays)
   - compute_confusion    : build confusion matrix for Rank-1 predictions
   - run_tsne             : 2-D t-SNE projection of embeddings
+  - compute_participation_ratio : effective number of variance dimensions
+  - compute_effective_rank      : entropy-based number of variance dimensions
+  - compute_uniformity          : Wang & Isola (2020) uniformity
+  - compute_distribution_metrics: the three above, per image and per identity
   - evaluate             : master function that returns a metrics dict
 """
 
@@ -284,6 +288,100 @@ def compute_eer(
     results = {'EER%': eer_value*100, 'EER Threshold': eer_thresh}
     return results
 
+# ── Embedding distribution metrics ───────────────────────────────────────────
+
+def _to_unit_rows(embeddings) -> np.ndarray:
+    """NumPy array or torch tensor (N, D) → float64 array with unit-length rows."""
+    if isinstance(embeddings, torch.Tensor):
+        embeddings = embeddings.detach().cpu().float().numpy()
+    x = np.asarray(embeddings, dtype=np.float64)
+    return x / np.clip(np.linalg.norm(x, axis=1, keepdims=True), 1e-12, None)
+
+
+def covariance_eigenvalues(embeddings) -> np.ndarray:
+    """
+    Non-zero covariance eigenvalues, in descending order.
+
+    Uses the singular values of the centred data (λ = σ² / (N-1)), which cannot
+    go negative. There are at most min(N-1, D) non-zero values.
+    """
+    x = _to_unit_rows(embeddings)
+    if len(x) < 2:
+        return np.zeros(0)
+    x = x - x.mean(axis=0, keepdims=True)
+    eig = np.linalg.svd(x, compute_uv=False) ** 2 / (len(x) - 1)
+    return eig[eig > 1e-12]          # drop numerical zeros
+
+
+def compute_participation_ratio(embeddings) -> float:
+    """PR = (Σλ)² / Σλ². Returns 0 if the embeddings have no variance."""
+    eig = covariance_eigenvalues(embeddings)
+    if eig.size == 0:
+        return 0.0
+    return float(eig.sum() ** 2 / np.sum(eig ** 2))
+
+
+def compute_effective_rank(embeddings) -> float:
+    """ER = exp(-Σ p·log p), p = λ/Σλ. Returns 0 if there is no variance."""
+    eig = covariance_eigenvalues(embeddings)
+    if eig.size == 0:
+        return 0.0
+    p = eig / eig.sum()
+    return float(np.exp(-np.sum(p * np.log(p))))
+
+
+def compute_uniformity(embeddings, t: float = 2.0, chunk_size: int = 1024) -> float:
+    """
+    log mean_{i≠j} exp(-t·||z_i - z_j||²). Lower means more uniform.
+
+    Processes chunk_size rows at a time, so memory is O(chunk_size · N).
+    """
+    z = _to_unit_rows(embeddings)
+    n = len(z)
+    if n < 2:
+        return float("nan")
+
+    total = 0.0
+    for start in range(0, n, chunk_size):
+        chunk = z[start:start + chunk_size]
+        # For unit vectors ||a - b||² = 2 - 2·cos
+        sq_dist = np.clip(2.0 - 2.0 * (chunk @ z.T), 0.0, None)
+        kernel = np.exp(-t * sq_dist)
+        rows = np.arange(len(chunk))
+        kernel[rows, start + rows] = 0.0          # exclude i == j
+        total += kernel.sum()
+
+    return float(np.log(total / (n * (n - 1))))
+
+
+def compute_identity_centroids(embeddings, labels) -> np.ndarray:
+    """One L2-normalised mean embedding per identity, shape (num_ids, D)."""
+    z = _to_unit_rows(embeddings)
+    labels = np.asarray(labels)
+    centroids = np.stack([z[labels == c].mean(axis=0) for c in np.unique(labels)])
+    return _to_unit_rows(centroids)
+
+
+def compute_distribution_metrics(embeddings, labels) -> Dict[str, float]:
+    """
+    PR, ER and uniformity at image level and identity-centroid level.
+
+    'max_rank_*' is the ceiling for PR and ER, min(N-1, D). Read the values
+    against it, especially when there are few identities.
+    """
+    results = {}
+    groups = {
+        "image":    _to_unit_rows(embeddings),
+        "identity": compute_identity_centroids(embeddings, labels),
+    }
+    for name, z in groups.items():
+        results[f"PR_{name}"]         = compute_participation_ratio(z)
+        results[f"ER_{name}"]         = compute_effective_rank(z)
+        results[f"uniformity_{name}"] = compute_uniformity(z)
+        results[f"max_rank_{name}"]   = min(len(z) - 1, z.shape[1])
+    return results
+
+
 # ── Master evaluate function ──────────────────────────────────────────────────
 
 def evaluate(
@@ -305,5 +403,6 @@ def evaluate(
     metrics.update(compute_vr_at_far(embeddings, labels, far_thresholds=far_thresholds))
     metrics.update(compute_silhouette_score(embeddings, labels))
     metrics.update(compute_eer(embeddings, labels))
+    metrics.update(compute_distribution_metrics(embeddings, labels))
 
     return metrics
