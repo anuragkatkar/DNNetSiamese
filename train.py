@@ -167,7 +167,7 @@ def train(
 
     # ── Data ──────────────────────────────────────────────────────────────
     log.info(f"Loading dataset from: {config.DATA_TRAIN}  (fold {fold}/{config.NUM_FOLDS-1})")
-    train_loader, val_loader, num_classes = build_data_loaders(
+    train_loader, val_loader, num_classes, train_loader_metrics = build_data_loaders(
         train_data_path     = config.DATA_TRAIN,
         val_data_path       = config.DATA_VAL,
         batch_size          = config.BATCH_SIZE,
@@ -306,7 +306,7 @@ def train(
             )
 
             train_metrics_dis = evaluate(
-                model, train_loader, device, distribution_only=True
+                model, train_loader_metrics, device, distribution_only=True
             )
             # Prefix keys for W&B
             val_metrics_log = {f"val/{k}": v for k, v in val_metrics.items()}

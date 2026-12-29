@@ -284,4 +284,12 @@ def build_data_loaders(
         pin_memory=True,
     )
 
-    return train_loader, val_loader, train_num_classes
+    train_loader_metrics = DataLoader(
+        train_base,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=True,
+    )
+
+    return train_loader, val_loader, train_num_classes, train_loader_metrics
