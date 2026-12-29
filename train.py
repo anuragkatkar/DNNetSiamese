@@ -304,6 +304,10 @@ def train(
                 rank_k        = config.RANK_K,
                 far_thresholds= config.FAR_THRESHOLDS,
             )
+
+            train_metrics_dis = evaluate(
+                model, train_loader, device, distribution_only=True
+            )
             # Prefix keys for W&B
             val_metrics_log = {f"val/{k}": v for k, v in val_metrics.items()}
             val_metrics_log["epoch"] = epoch
@@ -317,6 +321,10 @@ def train(
                 f"[{time.time()-t0:.1f}s]  "
                 # f"rank-1={rank1:.3f}%  "
                 + "  ".join(f"{k}={v:.3f}" for k, v in val_metrics.items() if k != "rank_1")
+            )
+
+            log.info(
+                "Training set metrics:" + "  ".join(f"{k}={v:.3f}" for k, v in train_metrics_dis.items())
             )
 
             if wandb_run:

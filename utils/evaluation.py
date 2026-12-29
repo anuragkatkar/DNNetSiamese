@@ -390,6 +390,7 @@ def evaluate(
     device:        torch.device,
     rank_k:        List[int]   = (1,),
     far_thresholds: List[float] = (0.0001,),
+    distribution_only = False,
 ) -> Dict[str, float]:
     """
     Full evaluation pipeline.
@@ -399,10 +400,14 @@ def evaluate(
     embeddings, labels = extract_embeddings(model, val_loader, device)
 
     metrics = {}
-    metrics.update(compute_rank_k(embeddings, labels, k_list=rank_k))
-    metrics.update(compute_vr_at_far(embeddings, labels, far_thresholds=far_thresholds))
-    metrics.update(compute_silhouette_score(embeddings, labels))
-    metrics.update(compute_eer(embeddings, labels))
-    metrics.update(compute_distribution_metrics(embeddings, labels))
+    if not distribution_only:
+        metrics.update(compute_rank_k(embeddings, labels, k_list=rank_k))
+        metrics.update(compute_vr_at_far(embeddings, labels, far_thresholds=far_thresholds))
+        metrics.update(compute_silhouette_score(embeddings, labels))
+        metrics.update(compute_eer(embeddings, labels))
+        metrics.update(compute_distribution_metrics(embeddings, labels))
+    else:
+        metrics.update(compute_distribution_metrics(embeddings, labels))
+
 
     return metrics
