@@ -11,6 +11,12 @@ Loss functions for DNNet.
 
 3. TotalLoss        – eq. (9)
    L_total = L_con + ½(L_arc(anchor) + L_arc(pair))
+
+4. UniformityLoss   – Wang & Isola (2020), different-identity pairs only
+   L_u = log mean_{y_i≠y_j} exp(-t·||z_i - z_j||²)
+
+5. CovarianceLoss   – trace-normalised distance from an isotropic covariance
+   L_cov = ||C / tr(C) - I/D||_F²
 """
 
 import math
@@ -152,10 +158,70 @@ class CosineDistanceLoss(nn.Module):
 
 
 
+class UniformityLoss(nn.Module):
+    """
+    Uniformity loss over pairs of DIFFERENT identities, so that images of the
+    same dog are never pushed apart.
+
+    Args:
+        t: temperature of the Gaussian kernel (default 2.0)
+    """
+
+    def __init__(self, t: float = 2.0):
+        super().__init__()
+        self.t = t
+
+    def forward(
+        self,
+        embeddings: torch.Tensor,  # (N, D)
+        classes: torch.Tensor,     # (N,) identity index
+    ) -> torch.Tensor:
+        z = F.normalize(embeddings.float(), p=2, dim=1)
+        # For unit vectors ||a - b||² = 2 - 2·cos
+        sq_dist = (2.0 - 2.0 * (z @ z.T)).clamp(min=0.0)
+
+        # Also removes the diagonal (each sample shares its own identity)
+        different = classes.unsqueeze(0) != classes.unsqueeze(1)
+        if not different.any():
+            return z.sum() * 0.0
+
+        kernel = -self.t * sq_dist[different]
+        # log(mean(exp(x))), computed stably
+        return torch.logsumexp(kernel, dim=0) - math.log(kernel.numel())
+
+
+class CovarianceLoss(nn.Module):
+    """
+    Penalises unequal variance across dimensions and correlation between them.
+
+    The covariance is divided by its trace, so only the relative spread of
+    variance matters. The value equals 1/PR - 1/D for the batch.
+    """
+
+    def __init__(self, eps: float = 1e-8):
+        super().__init__()
+        self.eps = eps
+
+    def forward(self, embeddings: torch.Tensor) -> torch.Tensor:  # (N, D)
+        z = F.normalize(embeddings.float(), p=2, dim=1)
+        z = z - z.mean(dim=0, keepdim=True)
+
+        cov = z.T @ z / max(z.size(0) - 1, 1)
+        cov = cov / torch.trace(cov).clamp(min=self.eps)
+
+        identity = torch.eye(z.size(1), device=z.device, dtype=z.dtype)
+        return (cov - identity / z.size(1)).pow(2).sum()
+
+
 class TotalLoss(nn.Module):
     """
-    Combined loss (eq. 9):
-        L_total = L_con + ½(L_arc(anchor) + L_arc(pair))
+    Combined loss:
+        L_total = L_con + L_cosine + L_arc(anchor) + L_arc(pair)
+                  + lambda_uniform · L_u + lambda_cov · L_cov
+
+    Each of the first three terms can be switched off with its use_* flag.
+    The two regularisers are off by default (weight 0). Their unweighted
+    values are kept in self.last_uniform and self.last_cov for logging.
     """
 
     def __init__(
@@ -167,6 +233,9 @@ class TotalLoss(nn.Module):
         use_con:            bool  = True,
         use_cosine:         bool  = True,
         use_arcface:        bool  = True,
+        lambda_uniform:     float = 0.0,
+        lambda_cov:         float = 0.0,
+        uniformity_t:       float = 2.0,
     ):
         super().__init__()
         self.contrastive    = ContrastiveLoss(margin=contrastive_margin)
@@ -175,6 +244,12 @@ class TotalLoss(nn.Module):
         self.use_con        = use_con
         self.use_cosine     = use_cosine
         self.use_arcface    = use_arcface
+        self.uniformity     = UniformityLoss(t=uniformity_t)
+        self.covariance     = CovarianceLoss()
+        self.lambda_uniform = lambda_uniform
+        self.lambda_cov     = lambda_cov
+        self.last_uniform   = None
+        self.last_cov       = None
 
     def forward(
         self,
@@ -191,4 +266,14 @@ class TotalLoss(nn.Module):
         l_arc_anchor = self.arcface(anchor_logits, anchor_class)
         l_arc_pair   = self.arcface(pair_logits,   pair_class)
         l_total      = self.use_con*l_con + self.use_cosine*l_cosine + self.use_arcface*(l_arc_anchor + l_arc_pair)
+
+        # Regularisers see anchors and pairs together for a larger sample
+        all_emb     = torch.cat([anchor_emb, pair_emb], dim=0)
+        all_classes = torch.cat([anchor_class, pair_class], dim=0)
+        l_uniform   = self.uniformity(all_emb, all_classes)
+        l_cov       = self.covariance(all_emb)
+        l_total     = l_total + self.lambda_uniform * l_uniform + self.lambda_cov * l_cov
+
+        self.last_uniform = l_uniform.detach()
+        self.last_cov     = l_cov.detach()
         return l_total, l_con, l_cosine, l_arc_anchor, l_arc_pair
